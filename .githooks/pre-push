@@ -1,0 +1,45 @@
+#!/bin/sh
+# Pre-push: lint, API type check, unit tests and Prettier check before pushing.
+# Vercel deploys main as soon as it's pushed, in parallel with CI, so this is
+# the only check that runs before a change goes live. (CI re-runs the same
+# checks, and also covers anything merged on GitHub.)
+# Tracked in the repo (.githooks/); enabled by `npm install` via the
+# "prepare" script, which sets core.hooksPath to .githooks.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+# GUI git clients (e.g. VS Code's Source Control) may not have fnm's Node on
+# PATH; load it from .nvmrc if npm is missing.
+case ":$PATH:" in *:/opt/homebrew/bin:*) ;; *) PATH="/opt/homebrew/bin:$PATH" ;; esac
+if ! command -v npm >/dev/null 2>&1 && command -v fnm >/dev/null 2>&1; then
+	eval "$(fnm env)"
+	fnm use --silent-if-unchanged >/dev/null
+fi
+if ! command -v npm >/dev/null 2>&1; then
+	echo "pre-push: npm not found. Run the push from a terminal (or restart VS Code) so Node is on PATH." >&2
+	exit 1
+fi
+if [ ! -d node_modules ]; then
+	echo "pre-push: node_modules missing. Run: npm ci" >&2
+	exit 1
+fi
+
+run() {
+	label=$1
+	shift
+	echo "pre-push: $label..."
+	if ! "$@"; then
+		echo "pre-push: $label failed. Push aborted." >&2
+		exit 1
+	fi
+}
+
+run "lint" npm run --silent lint
+run "API type check" npm run --silent typecheck:api
+run "unit tests" npm test --silent
+
+echo "pre-push: checking formatting..."
+if ! ./node_modules/.bin/prettier --check . >/dev/null; then
+	echo "pre-push: formatting issues (fix with: npm run format). Push aborted." >&2
+	exit 1
+fi
