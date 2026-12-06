@@ -32,3 +32,8 @@ jobs:
             # so a library upgrade that drops a parameter fails here, not at checkout.
             - name: Type-check API functions
               run: npm run typecheck:api
+
+            # Same as the pre-push hook, so a change merged on GitHub
+            # (e.g. a Dependabot PR) is format-checked too.
+            - name: Format check (Prettier)
+              run: npm run format:check
